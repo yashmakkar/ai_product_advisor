@@ -135,4 +135,5 @@ pip install -r requirements.txt
 
 ---
 
-
+export PYTHONPATH="src"
+uv run langgraph dev  
