@@ -1,8 +1,5 @@
 from src.models import ProductAdvisorState, llm
-from pydantic import BaseModel, Field
 from langchain.messages import SystemMessage, HumanMessage
-from typing import Optional, Dict, Any
-import logging
 import json
 
 def requirements_analyzer_agent(state: ProductAdvisorState) -> ProductAdvisorState:
@@ -26,7 +23,9 @@ def requirements_analyzer_agent(state: ProductAdvisorState) -> ProductAdvisorSta
 
     response = llm.invoke([system, msg])
 
-    return ProductAdvisorState(messages=[response])
+    state.messages = [response]
+
+    return state
 
 if __name__ == "__main__":
     initial_state = ProductAdvisorState(
@@ -34,4 +33,7 @@ if __name__ == "__main__":
             HumanMessage("I want to buy an air purifier")
         ]
     )
-    print(json.loads(requirements_analyzer_agent(initial_state).messages[-1].content))
+    state = requirements_analyzer_agent(initial_state)
+    print(state)
+    for msg in state.messages:
+        msg.pretty_print()

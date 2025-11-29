@@ -1,4 +1,4 @@
-from utils import config_setting
+from src.utils import config_setting
 from tavily import TavilyClient
 from langchain.tools import tool
 from src.models.states import ProductAdvisorState
