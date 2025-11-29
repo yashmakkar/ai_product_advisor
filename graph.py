@@ -4,7 +4,7 @@ from src.agents import (
     orchestrator,
     context_agent
 )
-from src.tools.tavily import search_node
+from tools.web_search_tool import search_node
 from typing import Literal
 
 def should_continue(state: GraphInputState) -> Literal["search_tool", END]:

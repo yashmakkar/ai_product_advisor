@@ -1,4 +1,4 @@
-from models import GraphInputState, llm
+from src.models import ProductAdvisorState, llm
 from pydantic import BaseModel, Field
 from langchain.messages import SystemMessage, AIMessage
 from typing import Optional, Dict, Any
@@ -42,7 +42,7 @@ Your core responsibilities are to understand user intent, classify the product t
 
 structured_llm = llm.with_structured_output(OrchestratorResponse)
 
-def orchestrator(state: GraphInputState) -> Dict[str, Any]:
+def orchestrator(state: ProductAdvisorState) -> Dict[str, Any]:
     """
     Main orchestrator function that processes the conversation state and returns a structured response.
     """

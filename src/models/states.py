@@ -4,8 +4,14 @@ from langchain.messages import AnyMessage
 import operator
 from typing import Optional
 
-class GraphInputState(BaseModel):
+class ProductAdvisorState(BaseModel):
+    """Shared across all agents"""
     messages: Annotated[list[AnyMessage], operator.add] = Field(..., description="All messages exchanged in the conversation.")
-    product_type: Optional[str] = Field(None, description="Product type the user wants advice about.")
-    user_context: Optional[str] = Field(None, description="User's purpose, requirements, and budget.")
+    user_query: str | None = Field(None)
+    requirements: dict | None = Field(None)
+    technical_specs: dict | None = Field(None)
+    enviromental_data: dict | None = Field(None)
+    available_products: dict | None = Field(None)
+    cost_analysis: dict | None = Field(None)
+    recommendations: dict | None = Field(None)
     
