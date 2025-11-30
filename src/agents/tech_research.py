@@ -1,5 +1,5 @@
 from src.models import ProductAdvisorState, llm
-from langchain.messages import SystemMessage, HumanMessage
+from langchain.messages import HumanMessage
 from langchain.agents import create_agent
 from src.tools import web_search_tool, calculator_tool
 import json
@@ -11,15 +11,11 @@ def technical_research_agent(state: ProductAdvisorState) -> ProductAdvisorState:
         llm,
         tools=[web_search_tool, calculator_tool],
         system_prompt="""You are a technical research specialist. For the given product:
-        1. Calculate required specifications (e.g., CADR for air purifiers)
-        2. Research industry standards
-        3. Determine optimal technical parameters
+        1. Research industry standards
+        2. Calculate required specifications
+        3. Determine optimal technical parameters for the requirements.
         
-        For air purifiers:
-        - CADR (Clean Air Delivery Rate) = Room Volume × Air Changes/Hour ÷ 60
-        - Recommended: 5 air changes/hour for polluted areas
-        - Filter types: HEPA, activated carbon
-        - Coverage area requirements"""
+        Return structured JSON format. Don't have markup support."""
     )
 
     reqs = json.dumps(state.requirements)
@@ -29,7 +25,7 @@ def technical_research_agent(state: ProductAdvisorState) -> ProductAdvisorState:
     })
 
     state.messages = response["messages"]
-
+    state.technical_specs = json.loads(response["messages"][-1].content)
     return state
 
 if __name__ == "__main__":
@@ -51,5 +47,6 @@ if __name__ == "__main__":
     )
     state = technical_research_agent(initial_state)
     print(state)
+    print("\n\n")
     for msg in state.messages:
         msg.pretty_print()
