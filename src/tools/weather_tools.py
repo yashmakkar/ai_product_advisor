@@ -1,40 +1,42 @@
 from langchain.tools import tool
+from urllib.parse import quote
+
 import requests
 from requests.exceptions import RequestException, Timeout
 from src.utils import config_setting
 
 
+def _request_error(e: RequestException) -> dict:
+    # never return str(e): it contains the request URL, including the API key
+    status = e.response.status_code if e.response is not None else type(e).__name__
+    return {"error": f"Request failed: {status}"}
+
+
 @tool
 def current_weather(location: str) -> dict | None:
-    """Fetch current weather for a given location using WeatherAPI."""
-    url = "https://api.weatherapi.com/v1/current.json"
+    """Fetch current weather for a given location using OpenWeather."""
+    url = "https://api.openweathermap.org/data/2.5/weather"
     params = {
         "q": location,
-        "lang": "en",
-        "key": config_setting.weather_api_key,
+        "units": "metric",
+        "appid": config_setting.weather_api_key,
     }
     headers = {"accept": "application/json"}
 
     try:
-        response = requests.get(url, headers=headers, params=params)
+        response = requests.get(url, headers=headers, params=params, timeout=10)
         response.raise_for_status()  # Raises for HTTP 4xx/5xx
 
-        data = response.json()
-
-        # WeatherAPI uses {"error": {...}} for API-level errors
-        if "error" in data:
-            return {"error": data["error"]["message"]}
-
-        return data
+        return response.json()
 
     except RequestException as e:
-        return {"error": f"Request failed: {str(e)}"}
+        return _request_error(e)
     
 
 @tool
 def current_aqi(location: str) -> dict:
     """Fetch current AQI for a given location using WAQI API."""
-    url = f"https://api.waqi.info/feed/{location}/"
+    url = f"https://api.waqi.info/feed/{quote(location, safe='')}/"
     params = {
         "token": config_setting.air_quality_api_key,
     }
@@ -59,7 +61,7 @@ def current_aqi(location: str) -> dict:
         return {"error": "Request timed out while fetching AQI."}
 
     except RequestException as e:
-        return {"error": f"Request failed: {str(e)}"}
+        return _request_error(e)
     
 
 if __name__ == "__main__":

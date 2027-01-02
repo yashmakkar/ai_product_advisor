@@ -4,8 +4,7 @@ from dotenv import load_dotenv
 _ = load_dotenv()
 
 class Settings(BaseSettings):
-    openai_api_key: str
-    user_agent: str
+    gemini_api_key: str
     tavily_api_key: str
     weather_api_key: str
     air_quality_api_key: str

@@ -1,61 +1,61 @@
-from src.models import ProductAdvisorState, llm
-from pydantic import BaseModel, Field
-from langchain.messages import SystemMessage, AIMessage
-from typing import Optional, Dict, Any
 import logging
+from typing import Literal
 
-class OrchestratorResponse(BaseModel):
-    """
-    Structured response from the Orchestrator Agent.
-    """
-    user_intent: str = Field(..., description="The user's intent (e.g., buy, compare, review, troubleshoot, recommend)")
-    product_type: Optional[str] = Field(None, description="Type of product the user seeks advice about")
-    user_context: Optional[str] = Field(None, description="User's purpose, requirements, and budget")
-    response: Optional[str] = Field(None, description="Direct response if no tool/agent call is required")
+from langchain.messages import AIMessage, SystemMessage
+from pydantic import BaseModel, Field
 
-ORCHESTRATOR_PROMPT = """
-You are the Orchestrator Agent, the central controller responsible for managing all sub-agents in a multi-agent system.
-Your core responsibilities are to understand user intent, classify the product type, delegate tasks to the appropriate specialized agents, and synthesize their outputs into a coherent final response for the user.
+from src.models import ProductAdvisorState, llm
 
-**Your Objectives**
-1. **Parse and interpret user intent**
-   - Understand what the user wants (e.g., buy, compare, review, troubleshoot, recommend).
-   - Extract key entities such as product names, brands, or features.
-2. **Identify product type or category**
-   - Determine the main product type from the user query (e.g., air purifier, washing machine, smartphone).
-   - Use context and history if product type isn’t directly mentioned.
-3. **Delegate tasks to specialized agents**
-   - Choose which specialized agents to call (e.g., Comparison Agent, Review Agent, Price Tracker Agent, Specs Finder Agent).
-   - Provide them with clear, structured instructions and relevant data extracted from the query.
+MAX_QUESTION_ROUNDS = 2
 
-**Response Guidelines**
-- Give polite response if no tool/agent call is required.
-- Respond casually and politely if there are greetings or general query.
-- Respond politely, if something is out of your scope.
-- Always begin by confirming your understanding of the user’s intent if it’s ambiguous.
-- Be concise but informative.
-- Never expose internal system details or agent names to the user.
-- Always present results as a single unified assistant response.
-- Maintain factual accuracy and clear reasoning.
-- Don't recommend any product.
+
+class Analysis(BaseModel):
+    intent: Literal["product_request", "other"]
+    product_type: str | None = Field(None, description="e.g. air purifier, laptop, washing machine")
+    location: str | None = Field(None, description="City, if the user gave one")
+    budget_inr: int | None = Field(None, description="Maximum budget in rupees")
+    preferences: list[str] = Field(default_factory=list, description="Room size, intended use, household size, brands, must-haves")
+    assumptions: list[str] = Field(default_factory=list, description="Anything you assumed because the user did not say")
+    ready: bool = Field(..., description="True when there is enough to research products")
+    reply: str | None = Field(None, description="Question or short answer to show the user when not ready")
+
+
+ANALYZE_PROMPT = """
+You are a product advisor for shoppers in India. Read the whole conversation.
+
+- intent is "product_request" if the user wants help choosing or comparing a product, including follow-ups to earlier recommendations. Otherwise "other".
+- For "other" (greetings, unrelated questions), set reply to a short polite answer and ready to false.
+- To be ready you need the budget and whatever sizes the product: room size for appliances that serve a room, main use for a laptop, household size for a washing machine. Ask for a location only if climate or air quality affects the choice.
+- If something required is missing, set ready to false and ask for all of it in one short message in reply.
+- If the user does not know or does not care, assume a sensible value, record it in assumptions and set ready to true.
+- Never recommend a product yourself and never mention agents or internal steps.
 """
 
-structured_llm = llm.with_structured_output(OrchestratorResponse)
+NO_MORE_QUESTIONS = "\nYou may not ask any more questions. Assume sensible values, list them in assumptions and set ready to true."
 
-def orchestrator(state: ProductAdvisorState) -> Dict[str, Any]:
-    """
-    Main orchestrator function that processes the conversation state and returns a structured response.
-    """
-    messages = state.messages
+structured_llm = llm.with_structured_output(Analysis)
 
-    response = structured_llm.invoke(
-        [SystemMessage(ORCHESTRATOR_PROMPT)] + messages
-    )
 
-    logging.info("Orchestrator response: %s", response)
+def analyze(state: ProductAdvisorState) -> dict:
+    """Understand the request: either reply to the user or hand requirements to research."""
+    rounds = 0
+    for message in state.messages:
+        if message.name == "clarify":
+            rounds += 1
+        elif message.name == "recommend":
+            rounds = 0
+    out_of_questions = rounds >= MAX_QUESTION_ROUNDS
 
+    prompt = ANALYZE_PROMPT + (NO_MORE_QUESTIONS if out_of_questions else "")
+    result = structured_llm.invoke([SystemMessage(prompt)] + state.messages)
+    logging.info("Analysis: %s", result)
+
+    is_request = result.intent == "product_request"
+    if is_request and result.product_type and (result.ready or out_of_questions):
+        return {"requirements": result.model_dump(exclude={"intent", "ready", "reply"})}
+
+    reply = result.reply or "Which product are you looking for, and what is your budget?"
     return {
-        "messages": [AIMessage(response.response)] if response.response else [AIMessage("")],
-        "product_type": response.product_type,
-        "user_context": response.user_context
+        "requirements": None,
+        "messages": [AIMessage(reply, name="clarify" if is_request else None)],
     }

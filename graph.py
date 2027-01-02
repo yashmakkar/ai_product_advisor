@@ -1,42 +1,34 @@
-from langgraph.graph import StateGraph, START, END
-from src.models import GraphInputState
+from langgraph.graph import END, START, StateGraph
+
 from src.agents import (
-    orchestrator,
-    context_agent
+    analyze,
+    environment_research_agent,
+    market_research_agent,
+    recommendation_agent,
+    technical_research_agent,
 )
-from tools.web_search_tool import search_node
-from typing import Literal
-
-def should_continue(state: GraphInputState) -> Literal["search_tool", END]:
-    """Decide if we should continue the loop or stop based upon whether the LLM made a tool call"""
-
-    messages = state.messages
-    last_message = messages[-1]
-
-    # If the LLM makes a tool call, then perform an action
-    if last_message.tool_calls:
-        return "search_tool"
-
-    # Otherwise, we stop (reply to the user)
-    return END
+from src.models import ProductAdvisorState
 
 
-builder = StateGraph(GraphInputState)
-
-builder.add_node("orchestrator", orchestrator)
-builder.add_node("context_agent", context_agent)
-builder.add_node("search_tool", search_node)
-
-builder.add_edge(START, "orchestrator")
-builder.add_edge("orchestrator", "context_agent")
-builder.add_conditional_edges(
-    "context_agent",
-    should_continue,
-    ["search_tool", END]
-)
-builder.add_edge("search_tool","context_agent")
+def next_step(state: ProductAdvisorState) -> str:
+    """Research only once the requirements are known; otherwise wait for the user."""
+    return "environment" if state.requirements else END
 
 
+builder = StateGraph(ProductAdvisorState)
 
+builder.add_node("analyze", analyze)
+builder.add_node("environment", environment_research_agent)
+builder.add_node("technical", technical_research_agent)
+builder.add_node("market", market_research_agent)
+builder.add_node("recommend", recommendation_agent)
+
+builder.add_edge(START, "analyze")
+builder.add_conditional_edges("analyze", next_step, ["environment", END])
+builder.add_edge("environment", "technical")
+builder.add_edge("technical", "market")
+builder.add_edge("market", "recommend")
+builder.add_edge("recommend", END)
+
+# No checkpointer here: the LangGraph dev server supplies its own.
 graph = builder.compile()
-
